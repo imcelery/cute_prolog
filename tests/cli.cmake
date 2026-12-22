@@ -24,3 +24,17 @@ expect_output(compiled_modules 0 "X = 10." "${CUTEPL_TESTS}" --query "native_ops
 expect_output(compiled_cycles 0 "1\n3" "${CUTEPL_TESTS}" cycle_case check)
 expect_output(compiled_unicode 0 "C = _G0, T = _G1." "${CUTEPL_TESTS}" --query
     "findall(C,(native_unicode_fixture:unicode_token(T),atom_codes(T,C)),[[97],[946],[945]]).")
+
+set(profile "${CMAKE_CURRENT_BINARY_DIR}/profile.csv")
+expect_output(profile_dynamic 0 "X = kazan.\nX = tver.\nX = samara."
+    "${CUTEPL}" "${routes}" --profile "${profile}" --query "route(moscow, X).")
+file(READ "${profile}" profile_text)
+if(NOT profile_text MATCHES "\"user\",\"route\",2,dynamic,4,4,[0-9]+,[0-9]+")
+    message(FATAL_ERROR "Unexpected recursive profile: ${profile_text}")
+endif()
+expect_output(profile_compiled 0 "X = 10."
+    "${CUTEPL_TESTS}" --profile "${profile}" --query "native_ops_client:client_value(X).")
+file(READ "${profile}" profile_text)
+if(NOT profile_text MATCHES "\"native_ops_client\",\"client_value\",1,native,1,1,[0-9]+,[0-9]+")
+    message(FATAL_ERROR "Compiled predicate missing from profile: ${profile_text}")
+endif()

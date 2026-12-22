@@ -6,6 +6,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+. "$PSScriptRoot/compat-result.ps1"
 $Native = (Resolve-Path -LiteralPath $Native).Path
 if (!$NativeOnly) { $Swi = (Resolve-Path -LiteralPath $Swi).Path }
 if ($Compiled) { $Compiled = (Resolve-Path -LiteralPath $Compiled).Path }
@@ -59,17 +60,20 @@ try {
     foreach ($case in $checks.Keys) {
         $goal = $checks[$case]
         & $Native --query "$goal." | Out-Null
+        Write-CompatibilityResult extensions $case CUTE $LASTEXITCODE 0
         if ($LASTEXITCODE -ne 0) { throw "Native extension check failed for $case" }
         if ($NativeOnly) {
             Write-Host "$case passed on C++"
         } else {
             & $Swi -q -f none -g "($goal),halt" -t 'halt(1)'
+            Write-CompatibilityResult extensions $case SWI $LASTEXITCODE 0
             if ($LASTEXITCODE -ne 0) { throw "SWI extension check failed for $case" }
             Write-Host "$case passed on C++ and SWI"
         }
     }
     foreach ($case in $nativeChecks.Keys) {
         & $Native --query "$($nativeChecks[$case])." | Out-Null
+        Write-CompatibilityResult extensions $case CUTE $LASTEXITCODE 0
         if ($LASTEXITCODE -ne 0) { throw "Native boundary check failed for $case" }
         Write-Host "$case passed on C++"
     }
@@ -78,6 +82,7 @@ try {
     if ($Compiled) {
         $goal = 'native_ops_client:client_value(10), native_ops_client:current_op(450,xfy,joins_with), native_ops_client:next_value(8), findall(C,(native_unicode_fixture:unicode_token(T),atom_codes(T,C)),[[97],[946],[945]])'
         & $Compiled --query "$goal." | Out-Null
+        Write-CompatibilityResult extensions AOT CUTE $LASTEXITCODE 0
         if ($LASTEXITCODE -ne 0) { throw 'AOT operators, reexports, initialization or Unicode conversion failed' }
         Write-Host 'AOT operators, reexports, initialization and Unicode conversion passed on C++'
     }

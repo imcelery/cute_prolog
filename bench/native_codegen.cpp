@@ -742,6 +742,9 @@ void NativeCompiler::emit_definition(const Definition& definition, bool ground_f
         line(0, "}");
         return;
     }
+    line(1, "Context::ProfileScope profile(rt, " + module_arg(module_) + ", predicate_key(" +
+         number(definition.logical.symbol) + ", " + number(definition.logical.arity) + "), true);");
+    line(1, "next = profile.wrap(next);");
     if (definition.table) {
         line(1, "return rt.relations[" + number(symbols_.at(definition.key)) + "].call(rt, a.data(), next);");
         line(0, "}");
@@ -803,6 +806,7 @@ void NativeCompiler::emit_definition(const Definition& definition, bool ground_f
             }
         }
         line(base, guard.empty() ? "{" : "if (" + guard + ") {");
+        line(base + 1, "rt.profile_clause();");
         if (!last_clause) {
             line(base + 1, "const auto checkpoint = rt.mark();");
         }
@@ -942,7 +946,7 @@ void NativeCompiler::emit_load() {
             if (definition.dynamic) {
                 line(1, "rt.dynamic_ids.emplace(" + target + ", " + id + ");");
                 line(1, "rt.dynamic[" + id + "].set_key(predicate_key(" + number(definition.logical.symbol) +
-                     ", " + number(definition.logical.arity) + "));");
+                        ", " + number(definition.logical.arity) + "), " + module_arg(definition.module) + ");");
             }
         }
         for (const auto& [module, scope] : visible_) {

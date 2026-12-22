@@ -1,0 +1,61 @@
+name: Compatibility and applications
+
+on:
+  push:
+    branches: [main, 'codex/**']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  compatibility:
+    runs-on: windows-2022
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Install the reference engines
+        shell: pwsh
+        run: ./bench/install-reference-windows.ps1
+      - name: Run the full compatibility suite
+        shell: cmd
+        run: |
+          for /f "usebackq delims=" %%i in (`"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath`) do set "VSROOT=%%i"
+          if not defined VSROOT exit /b 1
+          call "%VSROOT%\Common7\Tools\VsDevCmd.bat" -arch=x64 -host_arch=x64
+          if errorlevel 1 exit /b 1
+          pwsh -NoLogo -NoProfile -File bench/run-compatibility.ps1
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: compatibility-report
+          path: bench/out/compatibility/
+
+  applications:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Install the reference engines
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y swi-prolog-nox gprolog time
+      - name: Build CUTE
+        run: |
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCUTE_PROLOG_APPLICATION_BENCHMARKS=ON
+          cmake --build build --parallel 2
+          ctest --test-dir build --output-on-failure
+      - name: Measure application programs
+        run: |
+          python3 bench/run-applications.py --cute build/cutepl --cute-aot build/cutepl-apps --out build/applications
+          cat build/applications/summary.md >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: application-benchmarks
+          path: build/applications/

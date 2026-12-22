@@ -5,6 +5,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+. "$PSScriptRoot/compat-result.ps1"
 $Swi = (Resolve-Path -LiteralPath $Swi).Path
 $GnuCompiler = (Resolve-Path -LiteralPath $GnuCompiler).Path
 $previousPath = $env:PATH
@@ -158,15 +159,18 @@ try {
             if ($engine -eq 'SWI' -and $case -eq 'iso_code_error_preserves_input') { $values = '-1' }
             if ($engine -eq 'C++ native') {
                 $answers = @(Invoke-Surface ./out/native-surface.exe @('surface_check',$case) out/surface-empty.txt "$tag-$case")
+                Write-CompatibilityResult surface $case $engine ($answers -join ',') $values
                 if (($answers -join ',') -ne $values) { throw "$engine answers differ for $case" }
-            } elseif ($lines -notcontains "check,$case,$values") {
-                throw "$engine answers differ for $case"
+            } else {
+                Write-CompatibilityResult surface $case $engine (Get-CompatibilityAnswers $lines "check,$case") $values
+                if ($lines -notcontains "check,$case,$values") { throw "$engine answers differ for $case" }
             }
         }
         $rows = @($lines | Where-Object { $_ -like 'result,*' } |
             ConvertFrom-Csv -Header marker, work, sample, iterations, ms, check)
         if ($rows.Count -ne 7 * $iterations.Count) { throw "$engine returned an unexpected sample count" }
         foreach ($case in $iterations.Keys) {
+            Write-CompatibilityResult surface-workload $case $engine (Get-CompatibilityAnswers $lines "answers,$case") ($expected[$case] -join ',')
             if ($lines -notcontains "answers,$case,$($expected[$case] -join ',')") {
                 throw "$engine returned unexpected workload answers for $case"
             }

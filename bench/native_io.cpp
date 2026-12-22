@@ -381,6 +381,7 @@ Context::StreamOptions Context::stream_options(Word options) {
 }
 
 bool Context::open_file(Word name, Word mode, Word stream, Word options) {
+    const ProfileIO profile(*this);
     if (!variable(root(stream))) predicate_error("type_error", "variable", root(stream));
     name = root(name);
     mode = root(mode);
@@ -446,6 +447,7 @@ bool Context::open_file(Word name, Word mode, Word stream, Word options) {
 }
 
 void Context::close_file(Word stream, Word options) {
+    const ProfileIO profile(*this);
     const auto handle = stream_handle(stream);
     bool force = false;
     if (options != absent && root(options) != empty_list) {
@@ -619,6 +621,7 @@ void Context::set_position(Word stream, Word position) {
 
 void Context::write_term(Word value, bool quote, Word stream, Symbol module,
                          bool ignore_operators, bool number_variables) {
+    const ProfileIO profile(*this);
     const auto handle = selected_stream(stream, false);
     auto& destination = output(handle);
     const auto encoding = stream_encoding(handle);
@@ -736,6 +739,7 @@ Word Context::parse_numeric_text(std::string_view text) {
 }
 
 std::optional<Word> Context::read_with_options(Word stream, Word options, Symbol module) {
+    const ProfileIO profile(*this);
     enum class Report { variables, names, singletons };
     std::vector<std::pair<Report, Word>> reports;
     bool syntax_failure = false;

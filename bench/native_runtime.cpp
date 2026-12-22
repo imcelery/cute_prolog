@@ -5,6 +5,96 @@
 #include <limits>
 
 namespace native {
+namespace {
+std::uint64_t elapsed_ns(auto from, auto to) {
+    return static_cast<std::uint64_t>(std::chrono::duration_cast<std::chrono::nanoseconds>(to - from).count());
+}
+}
+
+Context::ProfileScope::ProfileScope(Context& context, Symbol module, Word key, bool compiled)
+    : context_(context) {
+    if (!context.profiling_) return;
+    row_ = &context.profile_rows_[{module, key, compiled}];
+    parent_ = context.active_profile_;
+    ++row_->calls;
+    start(Clock::now());
+}
+
+void Context::ProfileScope::start(Clock::time_point now) {
+    if (parent_) parent_->row_->self_ns += elapsed_ns(parent_->self_, now);
+    segment_ = self_ = now;
+    context_.active_profile_ = this;
+}
+
+void Context::ProfileScope::suspend(Clock::time_point now) {
+    row_->self_ns += elapsed_ns(self_, now);
+    row_->total_ns += elapsed_ns(segment_, now);
+    context_.active_profile_ = parent_;
+    if (parent_) parent_->self_ = now;
+}
+
+Context::ProfileScope::~ProfileScope() {
+    if (row_) suspend(Clock::now());
+}
+
+Continuation Context::ProfileScope::wrap(Continuation next) {
+    if (!row_) return next;
+    next_ = next;
+    return {this, [](void* scope) { return static_cast<ProfileScope*>(scope)->answer(); }};
+}
+
+bool Context::ProfileScope::answer() {
+    ++row_->answers;
+    suspend(Clock::now());
+    try {
+        const bool stop = next_();
+        start(Clock::now());
+        return stop;
+    } catch (...) {
+        start(Clock::now());
+        throw;
+    }
+}
+
+Context::ProfileIO::ProfileIO(Context& context)
+    : row_(context.active_profile_ ? context.active_profile_->row_ : nullptr) {
+    if (row_) start_ = std::chrono::steady_clock::now();
+}
+
+Context::ProfileIO::~ProfileIO() {
+    if (row_) row_->io_ns += elapsed_ns(start_, std::chrono::steady_clock::now());
+}
+
+bool Context::profile_unify(Word a, Word b) {
+    const auto start = std::chrono::steady_clock::now();
+    auto& row = *active_profile_->row_;
+    ++row.unifications;
+    const bool matched = unify_words(a, b);
+    row.unify_ns += elapsed_ns(start, std::chrono::steady_clock::now());
+    return matched;
+}
+
+void Context::write_profile(std::ostream& out) const {
+    const auto quote = [&](std::string_view text) {
+        out << '"';
+        for (const char ch : text) { if (ch == '"') out << '"'; out << ch; }
+        out << '"';
+    };
+    out << "module,predicate,arity,engine,calls,answers,self_ns,total_ns,clause_attempts,unifications,interpreted_dispatches,unify_ns,io_ns\n";
+    out << ",load,0,phase,1,0," << profile_load_ns << ',' << profile_load_ns << ",0,0,0,0,0\n";
+    out << ",query,0,phase,1,0," << profile_query_ns << ',' << profile_query_ns << ",0,0,0,0,0\n";
+    for (const auto& [key, row] : profile_rows_) {
+        const auto [module, predicate, compiled] = key;
+        quote(module == user_module ? "user" : symbols.at(module));
+        out << ',';
+        quote(symbols.at(predicate >> 32));
+        out << ',' << static_cast<std::uint32_t>(predicate) << ',' << (compiled ? "native" : "dynamic")
+            << ',' << row.calls << ',' << row.answers << ',' << row.self_ns << ',' << row.total_ns
+            << ',' << row.clauses << ',' << row.unifications << ',' << row.dispatches
+            << ',' << row.unify_ns << ',' << row.io_ns << '\n';
+    }
+}
+
 void Context::grow_heap(std::size_t extra) {
     const auto limit = std::numeric_limits<std::size_t>::max() / sizeof(Word);
     if (extra > limit - heap_size_) {
@@ -237,11 +327,14 @@ bool DynamicRelation::match(Context& context, std::span<const Word> args, const 
 
 bool DynamicRelation::call(Context& context, std::span<const Word> args, Continuation next) {
     if (!defined_) return context.undefined_goal(key_);
+    Context::ProfileScope profile(context, module_, key_, false);
+    next = profile.wrap(next);
     const auto view = rows_;
     std::size_t cuts = 0;
     std::array<Word, 8> local_slots;
     std::vector<Word> large_slots;
     for (const auto& row : *view) {
+        context.profile_clause();
         const Context::Scope undo(context);
         std::span<Word> slots(local_slots);
         if (row->variables > slots.size()) {
@@ -478,7 +571,7 @@ DynamicRelation* Context::database(Word key, Symbol module, bool create, bool in
             permission_error("modify", "static_procedure", indication(key));
         }
         auto& table = runtime_predicates_[module].try_emplace(key, false).first->second;
-        table.set_key(key);
+        table.set_key(key, module);
         return &table;
     }
     if (const auto scope = runtime_predicates_.find(module); scope != runtime_predicates_.end()) {
@@ -976,6 +1069,7 @@ bool Context::execute_stored(const StoredTerm& goal, std::span<Word> slots, std:
 }
 
 bool Context::execute_call(const Call& call, std::size_t& cuts, Continuation next, Symbol module) {
+    if (active_profile_) ++active_profile_->row_->dispatches;
     const auto op = operation(call.key);
     const auto args = call.arguments();
     if (op == GoalOp::meta_call && !args.empty()) {
@@ -1287,6 +1381,7 @@ bool Relation::call(Context& context, const Word* args, Continuation next) const
     }
     const auto attempt = context.mark();
     const auto row = [&](std::size_t pos) {
+        context.profile_clause();
         std::size_t i = 0;
         while (i < arity && context.unify(args[i], words[pos + i])) {
             ++i;

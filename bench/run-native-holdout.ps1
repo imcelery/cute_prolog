@@ -4,6 +4,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+. "$PSScriptRoot/compat-result.ps1"
 $Swi = (Resolve-Path -LiteralPath $Swi).Path
 $GnuCompiler = (Resolve-Path -LiteralPath $GnuCompiler).Path
 $previousPath = $env:PATH
@@ -39,6 +40,9 @@ try {
         $cpp = @(& ./out/native-holdout.exe example $case)
         if ($LASTEXITCODE -ne 0) { throw "Holdout native query failed: $case" }
         $expectedText = $expected[$case] -join ','
+        Write-CompatibilityResult holdout $case CUTE ($cpp -join ',') $expectedText
+        Write-CompatibilityResult holdout $case SWI (Get-CompatibilityAnswers $swiAnswers $case) $expectedText
+        Write-CompatibilityResult holdout $case GNU (Get-CompatibilityAnswers $gnuAnswers $case) $expectedText
         $line = if ($expectedText) { "$case,$expectedText" } else { $case }
         if (($cpp -join ',') -ne $expectedText -or $swiAnswers -notcontains $line -or
             $gnuAnswers -notcontains $line) {
@@ -50,6 +54,7 @@ try {
         throw 'Holdout Prolog output has unexpected rows'
     }
     $cycle = @(& ./out/native-holdout.exe cycle_case check)
+    Write-CompatibilityResult holdout cyclic_unification CUTE ($cycle -join ',') '1,3'
     if ($LASTEXITCODE -ne 0 -or ($cycle -join ',') -ne '1,3') {
         throw 'Holdout native rational-tree unification failed'
     }

@@ -51,6 +51,14 @@ foreach(source IN LISTS CUTE_PROLOG_SOURCES)
 endforeach()
 add_cutepl_executable(cutepl ${cute_sources})
 
+option(CUTE_PROLOG_APPLICATION_BENCHMARKS "Build application benchmarks with precompiled rules" OFF)
+if(CUTE_PROLOG_APPLICATION_BENCHMARKS)
+    add_cutepl_executable(cutepl-apps
+        "${CMAKE_CURRENT_SOURCE_DIR}/bench/applications/routes.pl"
+        "${CMAKE_CURRENT_SOURCE_DIR}/bench/applications/access.pl"
+    )
+endif()
+
 if(BUILD_TESTING)
     add_cutepl_executable(cutepl-tests
         "${CMAKE_CURRENT_SOURCE_DIR}/bench/native-cycle.pl"

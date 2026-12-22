@@ -9,6 +9,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+. "$PSScriptRoot/compat-result.ps1"
 if ($RequireWin -or $Native) { $GeneralOnly = $true }
 $Swi = (Resolve-Path -LiteralPath $Swi).Path
 $GnuCompiler = (Resolve-Path -LiteralPath $GnuCompiler).Path
@@ -145,6 +146,9 @@ try {
             ConvertFrom-Csv -Header marker, work, sample, iterations, ms, check)
         if ($rows.Count -ne 7 * $iterations.Count) { throw "$engine returned an unexpected sample count" }
         foreach ($name in $iterations.Keys) {
+            if ($engine -in 'SWI','GNU native','C++ native') {
+                Write-CompatibilityResult recursive $name $engine (Get-CompatibilityAnswers $lines "answers,$name") ($expected[$name] -join ',')
+            }
             $answers = @($lines | Where-Object { $_ -eq "answers,$name" -or $_ -like "answers,$name,*" })
             $answerLine = "answers,$name"
             if ($expected[$name].Count) { $answerLine += ",$($expected[$name] -join ',')" }

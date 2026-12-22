@@ -6,16 +6,19 @@
 #include <algorithm>
 #include <array>
 #include <bit>
+#include <chrono>
 #include <cstdint>
 #include <fstream>
 #include <initializer_list>
 #include <memory>
 #include <limits>
+#include <map>
 #include <optional>
 #include <span>
 #include <stdexcept>
 #include <string>
 #include <string_view>
+#include <tuple>
 #include <unordered_map>
 #include <unordered_set>
 #include <utility>
@@ -184,7 +187,7 @@ public:
     void remove_source(Word source);
     void declare() { defined_ = true; }
     bool defined() const { return defined_; }
-    void set_key(Word key) { key_ = key; }
+    void set_key(Word key, Symbol module) { key_ = key; module_ = module; }
 
 private:
     struct Row {
@@ -202,9 +205,15 @@ private:
     std::shared_ptr<Rows> rows_ = std::make_shared<Rows>();
     bool defined_ = true;
     Word key_ = absent;
+    Symbol module_ = user_module;
 };
 
 class Context {
+    struct ProfileRow {
+        std::uint64_t calls = 0, answers = 0, total_ns = 0, self_ns = 0;
+        std::uint64_t clauses = 0, unifications = 0, dispatches = 0;
+        std::uint64_t unify_ns = 0, io_ns = 0;
+    };
 public:
     struct Mark { std::size_t heap, variables, trail; };
 
@@ -219,6 +228,45 @@ public:
         Context& context_;
         Mark mark_;
     };
+
+    class ProfileIO;
+    class ProfileScope {
+    public:
+        ProfileScope(Context& context, Symbol module, Word key, bool compiled);
+        ~ProfileScope();
+        ProfileScope(const ProfileScope&) = delete;
+        ProfileScope& operator=(const ProfileScope&) = delete;
+        Continuation wrap(Continuation next);
+
+    private:
+        using Clock = std::chrono::steady_clock;
+        friend class Context;
+        friend class ProfileIO;
+        void start(Clock::time_point now);
+        void suspend(Clock::time_point now);
+        bool answer();
+        Context& context_;
+        ProfileRow* row_ = nullptr;
+        ProfileScope* parent_ = nullptr;
+        Clock::time_point segment_, self_;
+        Continuation next_{};
+    };
+
+    class ProfileIO {
+    public:
+        explicit ProfileIO(Context& context);
+        ~ProfileIO();
+        ProfileIO(const ProfileIO&) = delete;
+        ProfileIO& operator=(const ProfileIO&) = delete;
+    private:
+        ProfileRow* row_;
+        std::chrono::steady_clock::time_point start_;
+    };
+
+    void enable_profile() { profiling_ = true; }
+    void write_profile(std::ostream& out) const;
+    void profile_clause() { if (active_profile_) ++active_profile_->row_->clauses; }
+    std::uint64_t profile_load_ns = 0, profile_query_ns = 0;
 
     Context() {
         variables_.reserve(128);
@@ -340,6 +388,11 @@ public:
     }
 
     bool unify(Word a, Word b) {
+        if (active_profile_) return profile_unify(a, b);
+        return unify_words(a, b);
+    }
+
+    bool unify_words(Word a, Word b) {
         const auto step = unify_pair(a, b);
         if (step != Step::compound) {
             return step == Step::done;
@@ -402,6 +455,9 @@ public:
     Word undefined = absent;
 
 private:
+    bool profiling_ = false;
+    ProfileScope* active_profile_ = nullptr;
+    std::map<std::tuple<Symbol, Word, bool>, ProfileRow> profile_rows_;
     friend class DynamicRelation;
     enum class Step { done, compound, failed };
     struct Call {
@@ -442,6 +498,7 @@ private:
     }
 
     bool unify_compounds(Word a, Word b);
+    bool profile_unify(Word a, Word b);
     bool unify_checked(Word a, Word b);
     void grow_heap(std::size_t extra);
     Word evaluate_expression(Word value);

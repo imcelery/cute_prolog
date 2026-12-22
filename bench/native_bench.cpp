@@ -5,7 +5,7 @@
 #include <iomanip>
 #include <iostream>
 
-#if defined(PROLOG_STANDALONE) && defined(_MSC_VER)
+#ifdef PROLOG_STANDALONE
 #include <filesystem>
 #endif
 
@@ -74,6 +74,7 @@ void help() {
                  "Load Prolog files, then run a goal or enter the interactive prompt.\n"
                  "  -s, --load FILE   Load a source file before running a query\n"
                  "  -q, --query GOAL  Print solutions and exit with 1 on failure\n"
+                 "  --profile FILE   Save predicate timings and counters as CSV\n"
                  "  --                 Treat remaining arguments as paths\n";
 }
 
@@ -84,6 +85,7 @@ bool looks_like_file(std::string_view value) {
 int standalone(native::Context& context, int argc, char** argv) {
     std::vector<std::string_view> files;
     std::optional<std::string_view> goal;
+    std::optional<std::string_view> profile;
     bool paths_only = false;
     for (int i = 1; i < argc; ++i) {
         const std::string_view arg(argv[i]);
@@ -96,12 +98,51 @@ int standalone(native::Context& context, int argc, char** argv) {
         } else if (arg == "--query" || arg == "-q") {
             if (++i == argc || goal) throw std::runtime_error("expected exactly one goal after --query");
             goal = argv[i];
+        } else if (arg == "--profile") {
+            if (++i == argc || profile) throw std::runtime_error("expected exactly one filename after --profile");
+            profile = argv[i];
         } else throw std::runtime_error("unknown option: " + std::string(arg));
     }
-    for (const auto file : files) {
-        if (!context.load_file(file)) return 1;
+    const auto load = [&] {
+        native::load(context);
+        for (const auto file : files) {
+            if (!context.load_file(file)) return 1;
+        }
+        return 0;
+    };
+    const auto query = [&] { return goal ? (context.query(*goal) ? 0 : 1) : repl(context); };
+    if (!profile) return load() ? 1 : query();
+
+    std::ofstream report(std::filesystem::path(std::u8string(profile->begin(), profile->end())));
+    if (!report) throw std::runtime_error("cannot open profile file: " + std::string(*profile));
+    context.enable_profile();
+    const auto timed = [](std::uint64_t& ns, auto action) {
+        const auto start = std::chrono::steady_clock::now();
+        const auto record = [&] {
+            ns = static_cast<std::uint64_t>(std::chrono::duration_cast<std::chrono::nanoseconds>(
+                std::chrono::steady_clock::now() - start).count());
+        };
+        try {
+            const int status = action();
+            record();
+            return status;
+        } catch (...) {
+            record();
+            throw;
+        }
+    };
+    int status;
+    try {
+        status = timed(context.profile_load_ns, load);
+        if (status == 0) status = timed(context.profile_query_ns, query);
+    } catch (...) {
+        context.write_profile(report);
+        throw;
     }
-    return goal ? (context.query(*goal) ? 0 : 1) : repl(context);
+    context.write_profile(report);
+    report.close();
+    if (!report) throw std::runtime_error("cannot write profile file: " + std::string(*profile));
+    return status;
 }
 #endif
 }
@@ -131,10 +172,11 @@ static int run_cli(int argc, char** argv) {
         std::ios::sync_with_stdio(false);
         std::cin.tie(nullptr);
         native::Context context;
-        native::load(context);
 #ifdef PROLOG_STANDALONE
         if (!suite && !legacy) return standalone(context, argc, argv);
-#else
+#endif
+        native::load(context);
+#ifndef PROLOG_STANDALONE
         if (interactive) return repl(context);
         if (argc == 3 && std::string_view(argv[1]) == "--query") return context.query(argv[2]) ? 0 : 1;
 #endif

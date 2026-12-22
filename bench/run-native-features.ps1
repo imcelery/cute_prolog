@@ -5,6 +5,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+. "$PSScriptRoot/compat-result.ps1"
 $Swi = (Resolve-Path -LiteralPath $Swi).Path
 $GnuCompiler = (Resolve-Path -LiteralPath $GnuCompiler).Path
 $previousPath = $env:PATH
@@ -121,11 +122,14 @@ try {
             }
             if ($engine -eq 'C++ native') {
                 $actual = @(& ./out/native-features.exe feature_check $case)
-                if ($LASTEXITCODE -ne 0 -or ($actual -join ',') -ne $values) {
+                $status = $LASTEXITCODE
+                Write-CompatibilityResult features $case $engine ($actual -join ',') $values
+                if ($status -ne 0 -or ($actual -join ',') -ne $values) {
                     throw "$engine does not match expected semantics of $case"
                 }
             } else {
                 $line = if ($values) { "$case,$values" } else { $case }
+                Write-CompatibilityResult features $case $engine (Get-CompatibilityAnswers $lines $case) $values
                 if ($lines -notcontains $line) { throw "$engine does not match expected semantics of $case" }
             }
         }
@@ -134,6 +138,7 @@ try {
             ConvertFrom-Csv -Header marker, work, sample, iterations, ms, check)
         if ($rows.Count -ne 7 * $iterations.Count) { throw "$engine returned an unexpected sample count" }
         foreach ($case in $iterations.Keys) {
+            Write-CompatibilityResult features-workload $case $engine (Get-CompatibilityAnswers $lines "answers,$case") ($expected[$case] -join ',')
             if ($lines -notcontains "answers,$case,$($expected[$case] -join ',')") {
                 throw "$engine returned unexpected workload answers for $case"
             }
