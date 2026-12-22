@@ -22,5 +22,5 @@ expect_output(missing_file 1 "" "${CUTEPL}" --load "${routes}.missing" --query "
 
 expect_output(compiled_modules 0 "X = 10." "${CUTEPL_TESTS}" --query "native_ops_client:client_value(X).")
 expect_output(compiled_cycles 0 "1\n3" "${CUTEPL_TESTS}" cycle_case check)
-expect_output(compiled_unicode 0 "true." "${CUTEPL_TESTS}" --query
+expect_output(compiled_unicode 0 "C = _G0, T = _G1." "${CUTEPL_TESTS}" --query
     "findall(C,(native_unicode_fixture:unicode_token(T),atom_codes(T,C)),[[97],[946],[945]]).")

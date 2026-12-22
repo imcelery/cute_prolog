@@ -165,6 +165,7 @@ static int run_cli(int argc, char** argv) {
         benchmark(context, "general_case", "unify", 3000);
         benchmark(context, "general_case", "rollback", 1500);
         benchmark(context, "general_case", "join", 500);
+        return 0;
     } catch (const native::Halt& halt) {
         return halt.status;
     } catch (const std::exception& error) {

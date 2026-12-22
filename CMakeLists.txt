@@ -27,7 +27,7 @@ add_library(cutepl-runtime STATIC
 target_include_directories(cutepl-runtime PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/bench")
 
 function(add_cutepl_executable target)
-    set(generated "${CMAKE_CURRENT_BINARY_DIR}/${target}-$<CONFIG>-program.cpp")
+    set(generated "${CMAKE_CURRENT_BINARY_DIR}/${target}-program.cpp")
     add_custom_command(
         OUTPUT "${generated}"
         COMMAND cutepl-codegen "${generated}" ${ARGN}
