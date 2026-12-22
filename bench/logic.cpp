@@ -108,8 +108,7 @@ public:
     Id number(std::string_view text, bool floating) {
         if (floating) {
             double value;
-            const auto result = std::from_chars(text.data(), text.data() + text.size(), value);
-            if (result.ec != std::errc{} || result.ptr != text.data() + text.size() || !std::isfinite(value)) {
+            if (prolog::parse_float(text, value) != std::errc{} || !std::isfinite(value)) {
                 error("invalid floating-point literal");
             }
             char buffer[48];

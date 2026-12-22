@@ -5,6 +5,10 @@
 #include <iomanip>
 #include <iostream>
 
+#if defined(PROLOG_STANDALONE) && defined(_MSC_VER)
+#include <filesystem>
+#endif
+
 namespace {
 void run(native::Context& context, native::Entry entry, native::Word selector,
          std::vector<int>& answers) {
@@ -45,36 +49,95 @@ void benchmark(native::Context& context, const char* predicate, const char* name
                   << std::fixed << std::setprecision(6) << elapsed.count() << ',' << check << '\n';
     }
 }
+
+int repl(native::Context& context) {
+    for (std::string line;;) {
+        std::cout << "?- " << std::flush;
+        if (!std::getline(std::cin, line)) break;
+        if (line.find_first_not_of(" \t\r") == std::string::npos) continue;
+        if (line == "halt." || line == "halt") break;
+        try { context.query(line); }
+        catch (const std::exception& error) { std::cerr << "ERROR: " << error.what() << '\n'; }
+    }
+    return 0;
 }
 
-int main(int argc, char** argv) {
-    const bool suite = argc >= 5 && std::string_view(argv[1]) == "--bench" && (argc - 3) % 2 == 0;
-    const bool interactive =
 #ifdef PROLOG_STANDALONE
-        argc == 1 ||
+#ifndef CUTE_PROLOG_VERSION
+#define CUTE_PROLOG_VERSION "dev"
 #endif
-        (argc == 2 && std::string_view(argv[1]) == "--repl");
+
+void help() {
+    std::cout << "Usage: cutepl [FILE ...] [--query GOAL]\n"
+                 "       cutepl --load FILE [--load FILE ...] [--query GOAL]\n"
+                 "       cutepl --help | --version\n\n"
+                 "Load Prolog files, then run a goal or enter the interactive prompt.\n"
+                 "  -s, --load FILE   Load a source file before running a query\n"
+                 "  -q, --query GOAL  Print solutions and exit with 1 on failure\n"
+                 "  --                 Treat remaining arguments as paths\n";
+}
+
+bool looks_like_file(std::string_view value) {
+    return value.ends_with(".pl") || value.ends_with(".prolog");
+}
+
+int standalone(native::Context& context, int argc, char** argv) {
+    std::vector<std::string_view> files;
+    std::optional<std::string_view> goal;
+    bool paths_only = false;
+    for (int i = 1; i < argc; ++i) {
+        const std::string_view arg(argv[i]);
+        if (paths_only || !arg.starts_with('-')) files.push_back(arg);
+        else if (arg == "--") paths_only = true;
+        else if (arg == "--repl") continue;
+        else if (arg == "--load" || arg == "-s") {
+            if (++i == argc) throw std::runtime_error(std::string(arg) + " needs a file");
+            files.emplace_back(argv[i]);
+        } else if (arg == "--query" || arg == "-q") {
+            if (++i == argc || goal) throw std::runtime_error("expected exactly one goal after --query");
+            goal = argv[i];
+        } else throw std::runtime_error("unknown option: " + std::string(arg));
+    }
+    for (const auto file : files) {
+        if (!context.load_file(file)) return 1;
+    }
+    return goal ? (context.query(*goal) ? 0 : 1) : repl(context);
+}
+#endif
+}
+
+static int run_cli(int argc, char** argv) {
+    const bool suite = argc >= 5 && std::string_view(argv[1]) == "--bench" && (argc - 3) % 2 == 0;
+#ifdef PROLOG_STANDALONE
+    const auto first = argc > 1 ? std::string_view(argv[1]) : std::string_view{};
+    if (argc == 2 && (first == "--help" || first == "-h")) {
+        help();
+        return 0;
+    }
+    if (argc == 2 && first == "--version") {
+        std::cout << "CUTE Prolog " CUTE_PROLOG_VERSION "\n";
+        return 0;
+    }
+    const bool legacy = argc == 3 && !first.starts_with('-') && !std::string_view(argv[2]).starts_with('-') &&
+                        !looks_like_file(first) && !looks_like_file(argv[2]);
+#else
+    const bool interactive = argc == 2 && std::string_view(argv[1]) == "--repl";
     if (argc != 1 && argc != 3 && !suite && !interactive) {
         std::cerr << "usage: native-bench [PREDICATE SELECTOR | --bench PREDICATE SELECTOR COUNT ... | --query GOAL | --repl]\n";
         return 1;
     }
+#endif
     try {
         std::ios::sync_with_stdio(false);
         std::cin.tie(nullptr);
         native::Context context;
         native::load(context);
-        if (interactive) {
-            for (std::string line;;) {
-                std::cout << "?- " << std::flush;
-                if (!std::getline(std::cin, line)) break;
-                if (line.find_first_not_of(" \t\r") == std::string::npos) continue;
-                if (line == "halt." || line == "halt") break;
-                try { context.query(line); }
-                catch (const std::exception& error) { std::cerr << "ERROR: " << error.what() << '\n'; }
-            }
-            return 0;
-        }
+#ifdef PROLOG_STANDALONE
+        if (!suite && !legacy) return standalone(context, argc, argv);
+#else
+        if (interactive) return repl(context);
         if (argc == 3 && std::string_view(argv[1]) == "--query") return context.query(argv[2]) ? 0 : 1;
+#endif
         if (suite) {
             for (int i = 3; i < argc; i += 2) {
                 const std::string_view text = argv[i + 1];
@@ -109,3 +172,21 @@ int main(int argc, char** argv) {
         return 1;
     }
 }
+
+#if defined(PROLOG_STANDALONE) && defined(_MSC_VER)
+int wmain(int argc, wchar_t** argv) {
+    std::vector<std::string> arguments;
+    arguments.reserve(static_cast<std::size_t>(argc));
+    for (int i = 0; i < argc; ++i) {
+        const auto text = std::filesystem::path(argv[i]).u8string();
+        arguments.emplace_back(text.begin(), text.end());
+    }
+    std::vector<char*> pointers;
+    pointers.reserve(arguments.size() + 1);
+    for (auto& argument : arguments) pointers.push_back(argument.data());
+    pointers.push_back(nullptr);
+    return run_cli(argc, pointers.data());
+}
+#else
+int main(int argc, char** argv) { return run_cli(argc, argv); }
+#endif

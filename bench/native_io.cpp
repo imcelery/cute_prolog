@@ -44,16 +44,11 @@ public:
     }
 
     Word number(std::string_view text, bool floating) {
-        const auto read = [&](auto& value) {
-            const auto result = std::from_chars(text.data(), text.data() + text.size(), value);
-            if (result.ec == std::errc::result_out_of_range) throw RuntimeFault(Fault::float_overflow);
-            if (result.ec != std::errc{} || result.ptr != text.data() + text.size()) {
-                throw std::runtime_error("numeric literal outside supported range");
-            }
-        };
         if (floating) {
             double value;
-            read(value);
+            const auto error = prolog::parse_float(text, value);
+            if (error == std::errc::result_out_of_range) throw RuntimeFault(Fault::float_overflow);
+            if (error != std::errc{}) throw std::runtime_error("invalid floating-point literal");
             return context_.float_word(value);
         }
         int value;
@@ -837,6 +832,24 @@ void Context::write_with_options(Word value, Word stream, Word options, Symbol m
     write_term(value, quoted, stream, module, ignore_operators, number_variables);
 }
 
+void Context::report_exception(const TermSnapshot& snapshot) {
+    std::vector<Word> slots(snapshot.variables, absent);
+    std::cerr << "ERROR: ";
+    write_term(materialize(snapshot.term, slots), true, standard_error);
+    std::cerr << '\n';
+}
+
+bool Context::load_file(std::string_view path) {
+    const Scope undo(*this);
+    try {
+        consult(intern_atom(path), user_module);
+        return true;
+    } catch (const TermFault& fault) {
+        report_exception(fault.snapshot);
+        return false;
+    }
+}
+
 bool Context::query(std::string_view source) {
     const Scope undo(*this);
     std::string converted;
@@ -857,12 +870,6 @@ bool Context::query(std::string_view source) {
     for (const auto& [name, value] : builder.variables()) variables.emplace_back(name, value);
     std::sort(variables.begin(), variables.end());
     bool found = false;
-    const auto exception = [&](const TermSnapshot& snapshot) {
-        std::vector<Word> slots(snapshot.variables, absent);
-        std::cerr << "ERROR: ";
-        write_term(materialize(snapshot.term, slots), true, standard_error);
-        std::cerr << '\n';
-    };
     auto answer = [&] {
         found = true;
         if (variables.empty()) std::cout << "true";
@@ -877,7 +884,7 @@ bool Context::query(std::string_view source) {
     try {
         control(goal, Continuation::from(answer));
     } catch (const TermFault& fault) {
-        exception(fault.snapshot);
+        report_exception(fault.snapshot);
         return false;
     } catch (const RuntimeFault& fault) {
         std::cerr << "ERROR: ";
@@ -888,7 +895,7 @@ bool Context::query(std::string_view source) {
     if (raised_) {
         const auto snapshot = std::move(*raised_);
         raised_.reset();
-        exception(snapshot);
+        report_exception(snapshot);
         return false;
     }
     if (!found) std::cout << "false.\n";

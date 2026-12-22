@@ -384,6 +384,7 @@ public:
     Word current_input();
     Word current_output();
     Word intern_atom(std::string_view text);
+    bool load_file(std::string_view path);
     bool query(std::string_view source);
     void initialize(Word goal, Symbol module);
     Word double_quoted(std::string_view text);
@@ -450,6 +451,7 @@ private:
     Word evaluate_stored(const StoredTerm& term, std::span<Word> slots);
     StoredTerm store(Word value, std::vector<Word>& active, std::vector<Word>& slots) const;
     Word materialize(const StoredTerm& term, std::span<Word> slots);
+    void report_exception(const TermSnapshot& snapshot);
     bool execute_stored(const StoredTerm& goal, std::span<Word> slots, std::size_t& cuts, Continuation next,
                         Symbol module);
     bool execute_call(const Call& call, std::size_t& cuts, Continuation next, Symbol module);

@@ -1,0 +1,76 @@
+name: Portable builds
+
+on:
+  push:
+    branches: [main, 'codex/**']
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: windows-2022
+            platform: windows-x64
+          - runner: ubuntu-22.04
+            platform: linux-x64
+          - runner: macos-15
+            platform: macos-arm64
+          - runner: macos-15-intel
+            platform: macos-x64
+    name: ${{ matrix.platform }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Configure
+        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCUTE_PACKAGE_PLATFORM=${{ matrix.platform }}
+      - name: Build
+        run: cmake --build build --config Release --parallel 2
+      - name: Test
+        run: ctest --test-dir build -C Release --output-on-failure
+      - name: Create archive
+        run: cpack --config build/CPackConfig.cmake -B build/dist -C Release
+      - name: Test the packaged executable
+        run: cmake -DDIST=build/dist -DCHECK_DIR=build/package-check -P tests/package.cmake
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cute-prolog-${{ matrix.platform }}
+          if-no-files-found: error
+          path: |
+            build/dist/*.zip
+            build/dist/*.tar.gz
+
+  release:
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    needs: package
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v5
+        with:
+          pattern: cute-prolog-*
+          merge-multiple: true
+          path: dist
+      - name: Publish the tested archives
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          shopt -s nullglob
+          version="${GITHUB_REF_NAME#v}"
+          files=(dist/cute-prolog-"$version"-*.zip dist/cute-prolog-"$version"-*.tar.gz)
+          if [[ "${#files[@]}" != 4 ]]; then
+            echo "Expected four archives for version $version"
+            exit 1
+          fi
+          gh release create "$GITHUB_REF_NAME" "${files[@]}" --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes

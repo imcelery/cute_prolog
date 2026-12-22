@@ -12,8 +12,37 @@
 #include <span>
 #include <stdexcept>
 #include <vector>
+#ifdef __APPLE__
+#include <cerrno>
+#include <cmath>
+#include <cstdlib>
+#include <locale.h>
+#endif
 
 namespace prolog {
+inline std::errc parse_float(std::string_view text, double& value) {
+#ifdef __APPLE__
+    // Apple libc++ does not provide floating-point from_chars on all supported SDKs.
+    struct NumericLocale {
+        locale_t handle = newlocale(LC_NUMERIC_MASK, "C", nullptr);
+        ~NumericLocale() { if (handle) freelocale(handle); }
+    };
+    static const NumericLocale locale;
+    if (!locale.handle) throw std::runtime_error("cannot initialize the numeric locale");
+    const std::string input(text);
+    char* end = nullptr;
+    errno = 0;
+    value = strtod_l(input.c_str(), &end, locale.handle);
+    const int error = errno;
+    if (end == input.data() || end != input.data() + input.size()) return std::errc::invalid_argument;
+    if (error == ERANGE && (value == 0.0 || !std::isfinite(value))) return std::errc::result_out_of_range;
+    return {};
+#else
+    const auto result = std::from_chars(text.data(), text.data() + text.size(), value);
+    return result.ptr == text.data() + text.size() ? result.ec : std::errc::invalid_argument;
+#endif
+}
+
 inline bool digit(char ch) { return ch >= '0' && ch <= '9'; }
 inline bool alpha(char ch) { return std::isalpha(static_cast<unsigned char>(ch)) != 0; }
 inline bool graphic(char ch) {

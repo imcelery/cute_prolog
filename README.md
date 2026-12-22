@@ -2,18 +2,33 @@
 
 **C++ Unification & Tail-call Engine**
 
-CUTE Prolog — компилятор и движок Prolog для Windows x64. Компилятор генерирует C++20 для статических предикатов. Он превращает подходящие хвостовые самовызовы в циклы, специализирует сопоставление термов и индексирует таблицы фактов. Движок также может загружать `.pl` во время исполнения и выполнять динамические клаузы.
+CUTE Prolog — компилятор и движок Prolog для Windows, Linux и macOS. Компилятор генерирует C++20 для статических предикатов. Он превращает подходящие хвостовые самовызовы в циклы, специализирует сопоставление термов и индексирует таблицы фактов. Движок также может загружать `.pl` во время исполнения и выполнять динамические клаузы.
 
 ## Установка и запуск
 
-Готовый `cutepl.exe` входит в артефакт **cute-prolog-windows-x64** успешной сборки в [Actions](https://github.com/imcelery/cute_prolog/actions). Для версий с тегом архив публикуется в [Releases](https://github.com/imcelery/cute_prolog/releases).
+Скачайте архив для своей системы из [Releases](https://github.com/imcelery/cute_prolog/releases) или из артефактов [Portable builds](https://github.com/imcelery/cute_prolog/actions/workflows/portable.yml). Распакуйте его и перейдите в корень распакованного каталога. В `bin` лежат `cutepl` и генератор C++ `cutepl-codegen`. В `share/cute-prolog/examples` лежит пример программы.
 
-```powershell
-./cutepl.exe --query "X is 40+2."
-./cutepl.exe
+| Система | Архитектура | Формат |
+|---|---|---|
+| Windows | x64 | ZIP |
+| Linux | x64, сборка на Ubuntu 22.04 | tar.gz |
+| macOS 13.3 и новее | Apple Silicon и Intel, отдельные архивы | tar.gz |
+
+На Linux и macOS:
+
+```sh
+./bin/cutepl --version
+./bin/cutepl share/cute-prolog/examples/routes.pl --query 'route(moscow, X).'
 ```
 
-В интерактивном режиме вводите по одной цели на строку с точкой в конце. Движок печатает все решения. Чтобы закончить сеанс, введите `halt.`.
+На Windows:
+
+```powershell
+./bin/cutepl.exe --version
+./bin/cutepl.exe share/cute-prolog/examples/routes.pl --query "route(moscow, X)."
+```
+
+В ответ придут `kazan`, `tver` и `samara`. Чтобы запускать команду из любой папки, добавьте распакованный `bin` в `PATH`. Запуск без `--query` открывает интерактивный режим, в том числе после загрузки файла. Вводите по одной цели на строку с точкой в конце. Чтобы закончить сеанс, введите `halt.`.
 
 ```prolog
 ?- append(A, B, [1,2]).
@@ -21,28 +36,33 @@ CUTE Prolog — компилятор и движок Prolog для Windows x64. 
 ?- edge(a,X).
 ```
 
-Можно загрузить программу и задать цель одной командой. Пути разрешаются относительно рабочей папки.
-
-```powershell
-./cutepl.exe --query "consult('bench/native-consult-fixture.pl'), loaded_score(X)."
-```
+Перед запросом можно загрузить несколько файлов с помощью повторяющегося `--load FILE`. Пути разрешаются относительно рабочей папки. `--query` печатает все решения, возвращает код 0 при успехе и 1 при неуспехе или ошибке. `halt(N)` возвращает указанный код.
 
 ## Сборка из исходников
 
-Установите Git, PowerShell 7 и Visual Studio 2022 или [Build Tools](https://visualstudio.microsoft.com/downloads/#build-tools-for-visual-studio) с компонентами **Desktop development with C++**, MSVC x64 и Windows SDK. Откройте **x64 Native Tools Command Prompt for VS 2022** и запустите в нём `pwsh`.
+Нужны Git, CMake 3.21 и компилятор C++20. Для Windows используйте Visual Studio 2022 или [Build Tools](https://visualstudio.microsoft.com/downloads/#build-tools-for-visual-studio) с MSVC x64 и Windows SDK. Для Linux подойдёт GCC 11 или новее. Для macOS нужен актуальный Apple Clang из Xcode или Command Line Tools.
 
-```powershell
+```sh
 git clone https://github.com/imcelery/cute_prolog.git
 cd cute_prolog
-./bench/build-prolog.ps1
-./bench/out/prolog.exe --query "member(X,[1,2,3])."
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+cmake --build build --config Release --parallel
+ctest --test-dir build -C Release --output-on-failure
+cmake --install build --config Release --prefix ./install
 ```
 
-Для предварительной компиляции передайте исходники параметром `-Source`. Скрипт создаёт `bench/out/standalone/program.cpp` и собирает новый `bench/out/prolog.exe`. Модульные зависимости из исходников загружаются при генерации.
+Команды работают и в Windows. Если установлено несколько генераторов, укажите `-G "Visual Studio 17 2022" -A x64` при первом запуске CMake. Готовая команда появится в `install/bin`.
 
-```powershell
-./bench/build-prolog.ps1 -Source bench/native-ops-client.pl
-./bench/out/prolog.exe --query "native_ops_client:client_value(X)."
+```sh
+./install/bin/cutepl examples/routes.pl --query 'route(moscow, X).'
+```
+
+Для предварительной компиляции передайте `-DCUTE_PROLOG_SOURCES=examples/routes.pl` при конфигурации CMake. После пересборки `cutepl` уже содержит эти правила и может выполнить `--query "route(moscow, X)."` без загрузки файла. Для нескольких исходников, включая файлы импортов, передайте список через точку с запятой в одном аргументе. Существующий скрипт `bench/build-prolog.ps1 -Source ...` по-прежнему подходит для Windows.
+
+Чтобы собрать локальный архив:
+
+```sh
+cpack --config build/CPackConfig.cmake -C Release -B build/dist
 ```
 
 Документация описывает [архитектуру и покрытие языка](bench/NATIVE.md) и [поддерживаемые возможности и расхождения](bench/NATIVE-SURFACE.md). Совместимость с полным набором ISO и расширениями SWI ещё предстоит проверить.
@@ -91,12 +111,12 @@ $gnu = 'C:/Program Files/GNU Prolog/bin/gplc.exe'
 
 ## CI/CD
 
-[Windows CI](.github/workflows/windows.yml) собирает автономный и предварительно скомпилированный варианты, проверяет загрузку модулей, ошибки, циклическую унификацию, ответы и контрольные суммы. Он замеряет четыре нагрузки и публикует медианы в отчёте запуска. Лимит **250 мс на нагрузку** ловит крупные регрессии на GitHub-hosted runner. Для прямого сравнения со SWI и GNU используются скрипты выше.
+[Portable builds](.github/workflows/portable.yml) собирает CUTE для четырёх платформ, проверяет CLI, загрузку файлов и предварительно скомпилированные правила, затем распаковывает каждый архив и запускает запрос из установленного примера. На тегах вида `v0.1.0` все четыре проверенных архива публикуются в GitHub Releases.
+
+[Windows CI](.github/workflows/windows.yml) дополнительно прогоняет проверки движка и четыре контрольных бенчмарка. Лимит **250 мс на нагрузку** ловит крупные регрессии на GitHub-hosted runner. Для сравнения со SWI и GNU используются скрипты выше.
 
 Ту же проверку можно запустить локально из среды MSVC:
 
 ```powershell
 ./bench/ci.ps1
 ```
-
-На тегах вида `v0.1.0` успешная сборка публикует архив Windows x64. Обычная сборка сохраняет `cutepl.exe` и файл замеров в артефактах Actions. [Артефакты GitHub Actions](https://docs.github.com/en/actions/concepts/workflows-and-actions/workflow-artifacts)
