@@ -232,16 +232,23 @@ public:
     class ProfileIO;
     class ProfileScope {
     public:
-        ProfileScope(Context& context, Symbol module, Word key, bool compiled);
-        ~ProfileScope();
+        ProfileScope(Context& context, Symbol module, Word key, bool compiled) : context_(context) {
+            if (context.profiling_) enter(module, key, compiled);
+        }
+        ~ProfileScope() { if (row_) suspend(Clock::now()); }
         ProfileScope(const ProfileScope&) = delete;
         ProfileScope& operator=(const ProfileScope&) = delete;
-        Continuation wrap(Continuation next);
+        Continuation wrap(Continuation next) {
+            if (!row_) return next;
+            next_ = next;
+            return {this, [](void* scope) { return static_cast<ProfileScope*>(scope)->answer(); }};
+        }
 
     private:
         using Clock = std::chrono::steady_clock;
         friend class Context;
         friend class ProfileIO;
+        void enter(Symbol module, Word key, bool compiled);
         void start(Clock::time_point now);
         void suspend(Clock::time_point now);
         bool answer();

@@ -148,7 +148,7 @@ def main():
         writer = csv.DictWriter(report, fieldnames=list(rows[0]))
         writer.writeheader()
         writer.writerows(rows)
-    versions = [subprocess.check_output(command, text=True).splitlines()[0]
+    versions = [subprocess.check_output(command, text=True, stderr=subprocess.STDOUT).splitlines()[0]
                 for command in ([str(args.cute.resolve()), "--version"], ["swipl", "--version"], ["gplc", "--version"])]
     summary = ["# Application benchmarks", "", ", ".join(versions), "",
                f"{args.samples} samples after warm-up, {args.repeats} workload runs per query.",

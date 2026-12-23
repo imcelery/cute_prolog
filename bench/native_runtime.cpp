@@ -11,11 +11,9 @@ std::uint64_t elapsed_ns(auto from, auto to) {
 }
 }
 
-Context::ProfileScope::ProfileScope(Context& context, Symbol module, Word key, bool compiled)
-    : context_(context) {
-    if (!context.profiling_) return;
-    row_ = &context.profile_rows_[{module, key, compiled}];
-    parent_ = context.active_profile_;
+void Context::ProfileScope::enter(Symbol module, Word key, bool compiled) {
+    row_ = &context_.profile_rows_[{module, key, compiled}];
+    parent_ = context_.active_profile_;
     ++row_->calls;
     start(Clock::now());
 }
@@ -31,16 +29,6 @@ void Context::ProfileScope::suspend(Clock::time_point now) {
     row_->total_ns += elapsed_ns(segment_, now);
     context_.active_profile_ = parent_;
     if (parent_) parent_->self_ = now;
-}
-
-Context::ProfileScope::~ProfileScope() {
-    if (row_) suspend(Clock::now());
-}
-
-Continuation Context::ProfileScope::wrap(Continuation next) {
-    if (!row_) return next;
-    next_ = next;
-    return {this, [](void* scope) { return static_cast<ProfileScope*>(scope)->answer(); }};
 }
 
 bool Context::ProfileScope::answer() {

@@ -56,7 +56,7 @@ try {
     }
     $rows | Export-Csv (Join-Path $report.FullName 'comparison.csv') -NoTypeInformation -Encoding utf8
     $swiVersion = (& $Swi --version | Select-Object -First 1)
-    $gnuVersion = (& $GnuCompiler --version | Select-Object -First 1)
+    $gnuVersion = [string](& $GnuCompiler --version 2>&1 | Select-Object -First 1)
     $md = @('# Compatibility report', '', "- $swiVersion", "- $gnuVersion", '',
         '| Reference | Match | Known difference | Regression | Not run |', '|---|---:|---:|---:|---:|')
     foreach ($engine in 'SWI','GNU') {

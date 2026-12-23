@@ -120,3 +120,5 @@ $gnu = 'C:/Program Files/GNU Prolog/bin/gplc.exe'
 ```powershell
 ./bench/ci.ps1
 ```
+
+Полный отчёт по совместимости, бенчмарки прикладных программ и команда `cutepl --profile profile.csv` описаны в [руководстве по проверкам и профилированию](bench/QUALITY.md).

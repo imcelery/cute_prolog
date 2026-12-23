@@ -11,8 +11,13 @@ app_session :-
 load_application(precompiled) :- !.
 load_application(File) :- consult(File).
 
-application(routes, Count) :- routes_workload(Count).
-application(access, Count) :- audit_workload(Count).
+workload_name(routes, routes_workload).
+workload_name(access, audit_workload).
+
+application(Name, Count) :-
+    workload_name(Name, Predicate),
+    Goal =.. [Predicate, Count],
+    call(Goal).
 
 run_application(0, _, Total, Total) :- !.
 run_application(Repeats, Application, SoFar, Total) :-
