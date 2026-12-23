@@ -105,6 +105,9 @@ int standalone(native::Context& context, int argc, char** argv) {
     }
     const auto load = [&] {
         native::load(context);
+#ifdef CUTE_PROLOG_GRAPHICS
+        native::register_graphics(context);
+#endif
         for (const auto file : files) {
             if (!context.load_file(file)) return 1;
         }

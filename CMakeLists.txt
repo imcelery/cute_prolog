@@ -26,6 +26,20 @@ add_library(cutepl-runtime STATIC
 )
 target_include_directories(cutepl-runtime PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/bench")
 
+option(CUTE_PROLOG_GRAPHICS "Enable the raylib graphics module" OFF)
+if(CUTE_PROLOG_GRAPHICS)
+    find_package(raylib 5.5 QUIET)
+    if(NOT TARGET raylib)
+        include(FetchContent)
+        set(BUILD_EXAMPLES OFF CACHE BOOL "Build raylib examples")
+        FetchContent_Declare(raylib GIT_REPOSITORY https://github.com/raysan5/raylib.git GIT_TAG 5.5 GIT_SHALLOW TRUE)
+        FetchContent_MakeAvailable(raylib)
+    endif()
+    target_sources(cutepl-runtime PRIVATE bench/native_graphics.cpp)
+    target_compile_definitions(cutepl-runtime PUBLIC CUTE_PROLOG_GRAPHICS)
+    target_link_libraries(cutepl-runtime PUBLIC raylib)
+endif()
+
 function(add_cutepl_executable target)
     set(generated "${CMAKE_CURRENT_BINARY_DIR}/${target}-program.cpp")
     add_custom_command(

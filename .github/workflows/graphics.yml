@@ -1,0 +1,38 @@
+name: Graphics
+on:
+  push:
+    branches: [main, 'codex/**']
+    paths: ['CMakeLists.txt', 'bench/**', 'examples/graphics.pl', 'tests/graphics.pl', '.github/workflows/graphics.yml']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  opengl:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Install Linux graphics dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xorg-dev libgl1-mesa-dev libasound2-dev xvfb
+      - name: Build with graphics
+        run: |
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCUTE_PROLOG_GRAPHICS=ON
+          cmake --build build --parallel 2
+          ctest --test-dir build --output-on-failure
+      - name: Render 3D and reload a texture
+        run: |
+          cd build
+          xvfb-run -a ./cutepl --load ../tests/graphics.pl --query 'check.'
+          test -s graphics-smoke.png
+      - uses: actions/upload-artifact@v4
+        with:
+          name: graphics-smoke
+          path: build/graphics-smoke.png
+          if-no-files-found: error

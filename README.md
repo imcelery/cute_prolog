@@ -122,3 +122,17 @@ $gnu = 'C:/Program Files/GNU Prolog/bin/gplc.exe'
 ```
 
 Полный отчёт по совместимости, бенчмарки прикладных программ и команда `cutepl --profile profile.csv` описаны в [руководстве по проверкам и профилированию](bench/QUALITY.md).
+
+## Графика
+
+Модуль `library(cute_graphics)` открывает окно, выводит текстуры и рисует простые 3D-сцены с камерой. Он использует raylib 5.5 и включается при сборке.
+
+```sh
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCUTE_PROLOG_GRAPHICS=ON
+cmake --build build --config Release --parallel
+./build/cutepl examples/graphics.pl --query 'start.'
+```
+
+Для генератора Visual Studio исполняемый файл находится в `build/Release/cutepl.exe`. На Linux для сборки raylib нужны библиотеки разработки X11 и OpenGL. Если CMake не находит установленную raylib, он загружает исходники версии 5.5. Escape закрывает окно демо.
+
+Файл [examples/graphics.pl](examples/graphics.pl) показывает порядок вызовов. Между `begin_frame/3` и `end_frame/0` можно открыть 3D-режим через `begin_3d/6`, нарисовать `cube/7` и `grid/2` и вернуться в 2D через `end_3d/0`. Для PNG и других форматов raylib вызовите `load_texture(Path, Texture)` между кадрами, `draw_texture(Texture, X, Y)` внутри 2D-кадра и `unload_texture(Texture)` после использования. Закрытие окна освобождает оставшиеся текстуры. Операции окна и отрисовки сохраняют эффект при откате Prolog. Подключайте модуль через `use_module(library(cute_graphics))` при загрузке исходников во время исполнения. [API raylib 5.5](https://www.raylib.com/cheatsheet/raylib_cheatsheet_v5.5.pdf)

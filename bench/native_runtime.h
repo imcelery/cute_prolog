@@ -61,6 +61,10 @@ struct Continuation {
 };
 
 class Context;
+#ifdef CUTE_PROLOG_GRAPHICS
+struct GraphicsSession;
+void register_graphics(Context& context);
+#endif
 
 enum class Arithmetic { invalid, add, sub, mul, quot, floor_div, mod, rem, absolute,
                         bit_and, bit_or, bit_xor, shift_left, shift_right, minimum, maximum, divide, power, integral_power,
@@ -209,6 +213,11 @@ private:
 };
 
 class Context {
+#ifdef CUTE_PROLOG_GRAPHICS
+    friend void register_graphics(Context& context);
+    friend struct GraphicsSession;
+    std::shared_ptr<GraphicsSession> graphics_;
+#endif
     struct ProfileRow {
         std::uint64_t calls = 0, answers = 0, total_ns = 0, self_ns = 0;
         std::uint64_t clauses = 0, unifications = 0, dispatches = 0;

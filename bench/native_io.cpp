@@ -991,6 +991,12 @@ void Context::consult(Word source, Symbol module, bool reload, bool require_modu
         file_spec = root(file_spec);
         if (shape(file_spec, header(library, 1))) {
             if (require_atom(field(file_spec, 0)) == "lists") return symbol("native_lists");
+#ifdef CUTE_PROLOG_GRAPHICS
+            if (require_atom(field(file_spec, 0)) == "cute_graphics") {
+                const auto graphics = symbol("cute_graphics");
+                if (exports.contains(graphics)) return graphics;
+            }
+#endif
             predicate_error("existence_error", "source_sink", file_spec);
         }
         const std::string filename(require_atom(file_spec));
