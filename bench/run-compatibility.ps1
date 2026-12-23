@@ -12,6 +12,22 @@ $env:CUTE_COMPAT_OUT = Join-Path $report.FullName 'answers.jsonl'
 Set-Content -LiteralPath $env:CUTE_COMPAT_OUT -Value '' -Encoding utf8
 
 try {
+    $probe = Join-Path $report.Parent.FullName 'gnu-probe.pl'
+    $probeExe = Join-Path $report.Parent.FullName 'gnu-probe.exe'
+    ':- initialization(halt).' | Set-Content -LiteralPath $probe -Encoding ascii
+    $path = $env:PATH
+    $globalSize = $env:GLOBALSZ
+    try {
+        $env:PATH = (Split-Path -Parent $GnuCompiler) + ';' + $path
+        $env:GLOBALSZ = '524288'
+        & $GnuCompiler --verbose --no-demangling --no-top-level -o $probeExe $probe
+        if ($LASTEXITCODE -ne 0) { throw 'GNU Prolog could not build the compiler smoke test' }
+        & $probeExe
+        if ($LASTEXITCODE -ne 0) { throw 'The GNU compiler smoke test did not run' }
+    } finally {
+        $env:PATH = $path
+        $env:GLOBALSZ = $globalSize
+    }
     $errors = [Collections.Generic.List[string]]::new()
     $suites = [ordered]@{
         core = { & "$PSScriptRoot/ci.ps1" }
@@ -29,6 +45,7 @@ try {
             & $suites[$suite] *> (Join-Path $report.FullName "$suite.log")
         } catch {
             $errors.Add("$suite failed: $($_.Exception.Message)")
+            Get-Content -LiteralPath (Join-Path $report.FullName "$suite.log") -Tail 15 | Write-Host
         } finally {
             if ($suite -eq 'core') { $env:CUTE_COMPAT_OUT = $destination }
         }
