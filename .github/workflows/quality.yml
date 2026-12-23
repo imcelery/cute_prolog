@@ -20,6 +20,23 @@ jobs:
       - name: Install the reference engines
         shell: pwsh
         run: ./bench/install-reference-windows.ps1
+      - name: Install GNU's assembler dependency
+        uses: msys2/setup-msys2@v2
+        id: assembler
+        with:
+          msystem: UCRT64
+          install: mingw-w64-ucrt-x86_64-yasm
+      - name: Configure Yasm for GNU Prolog
+        shell: pwsh
+        env:
+          MSYS2_LOCATION: ${{ steps.assembler.outputs.msys2-location }}
+        run: |
+          $bin = Join-Path $env:MSYS2_LOCATION 'ucrt64/bin'
+          Copy-Item (Join-Path $bin 'yasm.exe') .tools/gnu/bin/yasm-win64.exe -Force
+          $env:PATH = "$bin;$env:PATH"
+          & ./.tools/gnu/bin/yasm-win64.exe --version
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Add-Content -LiteralPath $env:GITHUB_PATH -Value $bin
       - name: Run the full compatibility suite
         shell: cmd
         run: |
