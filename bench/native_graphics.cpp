@@ -1,6 +1,7 @@
 #include "native_runtime.h"
 
 #include "raylib.h"
+#include "rlgl.h"
 
 #include <cmath>
 
@@ -152,8 +153,9 @@ struct GraphicsSession {
         return true;
     }
     bool screenshot(Context& rt, Args a) {
-        state(rt, window && !frame, "between_frames");
+        state(rt, frame && !camera, "frame_2d");
         const std::string file(rt.require_atom(a[0]));
+        rlDrawRenderBatchActive();
         const auto image = LoadImageFromScreen();
         const bool saved = image.data && ExportImage(image, file.c_str());
         if (image.data) UnloadImage(image);

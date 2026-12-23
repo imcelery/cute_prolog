@@ -20,7 +20,7 @@ jobs:
       - name: Install Linux graphics dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y xorg-dev libgl1-mesa-dev libasound2-dev xvfb
+          sudo apt-get install -y xorg-dev libgl1-mesa-dev libasound2-dev xvfb python3-pil
       - name: Build with graphics
         run: |
           cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCUTE_PROLOG_GRAPHICS=ON
@@ -30,7 +30,7 @@ jobs:
         run: |
           cd build
           xvfb-run -a ./cutepl --load ../tests/graphics.pl --query 'check.'
-          test -s graphics-smoke.png
+          /usr/bin/python3 -c 'from PIL import Image; im = Image.open("graphics-smoke.png").convert("RGB"); assert any(g > 100 and b > 100 and r < 50 for r, g, b in im.getdata()), "missing cyan cube"'
       - uses: actions/upload-artifact@v4
         with:
           name: graphics-smoke
